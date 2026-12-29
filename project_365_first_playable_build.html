@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#11142b">
+<title>365 — A World of Us | Prototype</title>
+<style>
+:root{--ink:#f7f0ff;--gold:#f7d88a;--panel:rgba(20,19,48,.88)}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101329;color:var(--ink);font-family:Georgia,serif;touch-action:none}
+#game{display:block;width:100vw;height:100dvh;background:#171b3b}
+.hud{position:fixed;z-index:3;left:0;right:0;top:0;padding:14px 16px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;text-shadow:0 2px 8px #080817}
+.brand{font-size:clamp(17px,3vw,25px);font-style:italic;letter-spacing:.04em}
+.chapter{font:11px/1.4 system-ui,sans-serif;letter-spacing:.15em;color:#e5d7ff;text-align:right}
+.pill{display:inline-block;margin-top:5px;padding:5px 9px;border:1px solid #ffffff44;border-radius:20px;background:#17142e99;font:11px system-ui,sans-serif}
+.hint{position:fixed;z-index:3;top:76px;left:50%;transform:translateX(-50%);padding:8px 13px;border:1px solid #ffffff30;border-radius:20px;background:#17142eaa;font:12px system-ui,sans-serif;white-space:nowrap;pointer-events:none}
+.controls{position:fixed;z-index:4;bottom:20px;left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 22px;pointer-events:none}
+.joy{width:126px;height:126px;border-radius:50%;background:#ffffff16;border:1px solid #ffffff50;position:relative;pointer-events:auto;backdrop-filter:blur(5px)}
+.knob{position:absolute;width:52px;height:52px;border-radius:50%;left:36px;top:36px;background:#f5d98b99;border:1px solid #fff9;box-shadow:0 3px 18px #0005}
+.actions{display:flex;flex-direction:column;gap:10px;align-items:center;pointer-events:auto}
+.action{border:1px solid #f8dfaa99;background:#3a3159dd;color:#fff4d8;border-radius:50%;width:76px;height:76px;font:14px Georgia,serif;box-shadow:0 5px 18px #0005}
+.action:active{transform:scale(.96);background:#65517d}
+.small{font:10px system-ui,sans-serif;color:#eee0ff;text-align:center}
+.dialogue{position:fixed;z-index:6;left:50%;bottom:18%;transform:translateX(-50%);width:min(560px,calc(100% - 32px));padding:17px 19px;border:1px solid #e8d2a477;border-radius:17px;background:var(--panel);box-shadow:0 15px 50px #0008;display:none}
+.dialogue strong{display:block;color:var(--gold);font-size:17px;margin-bottom:7px}
+.dialogue p{margin:0;font-size:16px;line-height:1.45}
+.dialogue button{margin-top:12px;background:#e8ce91;color:#27203a;border:0;border-radius:18px;padding:8px 17px;font-weight:bold}
+.overlay{position:fixed;z-index:8;inset:0;display:flex;align-items:center;justify-content:center;padding:22px;background:linear-gradient(#11142bdd,#11142bf2)}
+.card{width:min(520px,100%);text-align:center;padding:28px 23px;border:1px solid #e7d19a77;border-radius:22px;background:linear-gradient(145deg,#282449,#15162f);box-shadow:0 20px 70px #0008}
+.card h1{font-size:clamp(32px,8vw,48px);font-weight:normal;font-style:italic;margin:0 0 8px;color:#f8dfaa}
+.card p{line-height:1.55;color:#e7dcf6}
+.primary{border:0;border-radius:24px;padding:12px 23px;background:#f1d99c;color:#29213c;font: bold 14px system-ui,sans-serif}
+.progress{font:11px system-ui,sans-serif;letter-spacing:.12em;color:#cbbce8;margin-top:15px}
+@media(min-width:850px){.controls{padding:0 7vw}.joy{width:138px;height:138px}.knob{left:42px;top:42px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud"><div><div class="brand">365 — A World of Us</div><div class="pill" id="stars">✦ 0 / 1 stars</div></div><div class="chapter">CHAPTER 01<br>THE BEGINNING</div></div>
+<div class="hint" id="hint">Explore the island · Find the glowing star</div>
+<div class="controls">
+  <div class="joy" id="joy"><div class="knob" id="knob"></div></div>
+  <div class="actions"><button class="action" id="interact">♡<br><span style="font-size:10px">INTERACT</span></button><div class="small">WASD / ARROWS · E / SPACE</div></div>
+</div>
+<div class="dialogue" id="dialogue"><strong id="speaker">A little star</strong><p id="line"></p><button id="close">Continue</button></div>
+<div class="overlay" id="intro"><div class="card"><div style="font-size:35px;color:#f6d991">✦　✧　✦</div><h1>365 — A World of Us</h1><p>A little universe made for two.<br><br>Somewhere among all the stars, a new adventure is waiting to begin.</p><button class="primary" id="start">Enter our universe</button><div class="progress">A PLAYABLE FIRST BUILD · CHAPTER 01</div></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const joy=document.getElementById('joy'),knob=document.getElementById('knob');
+const hint=document.getElementById('hint'),dialogue=document.getElementById('dialogue');
+const line=document.getElementById('line'),speaker=document.getElementById('speaker');
+let W=0,H=0,dpr=1,cam={x:0,y:0},keys={},stick={x:0,y:0},joyOn=false;
+let player={x:0,y:0,speed:210,face:1};
+let star={x:510,y:340,taken:false},gate={x:930,y:270};
+let opened=false,started=false,near=null,dialogueOpen=false;
+const world={w:1250,h:760};
+const rand=(n)=>{let x=Math.sin(n*127.1)*43758.5453;return x-Math.floor(x)};
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();player.x=170;player.y=420;
+function rounded(x,y,w,h,r,fill){ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ let scale=Math.min(W/1000,H/650); if(W<600)scale=Math.max(.72,scale);
+ const viewW=W/scale,viewH=H/scale;
+ cam.x=Math.max(0,Math.min(world.w-viewW,player.x-viewW*.48));
+ cam.y=Math.max(0,Math.min(world.h-viewH,player.y-viewH*.52));
+ ctx.save();ctx.scale(scale,scale);ctx.translate(-cam.x,-cam.y);
+ // painted sky and distant hills
+ let g=ctx.createLinearGradient(0,0,0,world.h);g.addColorStop(0,'#1a2047');g.addColorStop(.58,'#34305a');g.addColorStop(1,'#65516d');ctx.fillStyle=g;ctx.fillRect(0,0,world.w,world.h);
+ for(let i=0;i<115;i++){let x=rand(i+2)*world.w,y=rand(i+200)*340;ctx.globalAlpha=.35+rand(i+400)*.55;ctx.fillStyle='#fff0c8';ctx.beginPath();ctx.arc(x,y,rand(i+600)*1.8+.4,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+ // moon
+ let mg=ctx.createRadialGradient(1030,110,5,1030,110,100);mg.addColorStop(0,'#fff2ca88');mg.addColorStop(1,'#fff2ca00');ctx.fillStyle=mg;ctx.fillRect(920,0,220,220);ctx.fillStyle='#f8e6bd';ctx.beginPath();ctx.arc(1030,110,31,0,Math.PI*2);ctx.fill();
+ // island base
+ ctx.fillStyle='#252640';ctx.beginPath();ctx.moveTo(30,300);ctx.quadraticCurveTo(120,235,260,260);ctx.quadraticCurveTo(430,220,590,260);ctx.quadraticCurveTo(800,215,1050,275);ctx.lineTo(1120,440);ctx.quadraticCurveTo(850,505,610,485);ctx.quadraticCurveTo(300,520,80,440);ctx.closePath();ctx.fill();
+ // meadow
+ let meadow=ctx.createLinearGradient(0,245,0,490);meadow.addColorStop(0,'#637b70');meadow.addColorStop(1,'#344e55');ctx.fillStyle=meadow;ctx.beginPath();ctx.ellipse(570,350,540,125,0,0,Math.PI*2);ctx.fill();
+ // path
+ ctx.strokeStyle='#c8ad91';ctx.lineWidth=44;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(105,430);ctx.bezierCurveTo(300,490,360,330,530,360);ctx.bezierCurveTo(690,390,760,270,1000,310);ctx.stroke();
+ ctx.strokeStyle='#e8d2ae';ctx.lineWidth=2;ctx.stroke();
+ // houses
+ const houses=[[270,300],[350,275],[740,300],[825,255],[900,335]];
+ houses.forEach((p,i)=>{let [x,y]=p;rounded(x-28,y-8,56,48,5,['#b77c70','#c69b76','#9e8298'][i%3]);ctx.fillStyle='#47394c';ctx.beginPath();ctx.moveTo(x-36,y-8);ctx.lineTo(x,y-38);ctx.lineTo(x+36,y-8);ctx.closePath();ctx.fill();ctx.fillStyle='#ffdf9a';ctx.fillRect(x-7,y+8,14,18);ctx.fillStyle='#f4d8a0';ctx.fillRect(x-21,y+2,9,10);ctx.fillRect(x+12,y+2,9,10)});
+ // trees
+ for(let i=0;i<22;i++){let x=70+rand(i+31)*1040,y=265+rand(i+61)*180;if(Math.abs(y- player.y)<35&&Math.abs(x-player.x)<45)continue;ctx.fillStyle='#493d55';ctx.fillRect(x-4,y,8,24);ctx.fillStyle=['#a77b91','#648579','#7887a0'][i%3];ctx.beginPath();ctx.arc(x,y-8,15+rand(i+91)*8,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f6d9a8';ctx.globalAlpha=.7;ctx.beginPath();ctx.arc(x-5,y-12,2,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
+ // lanterns
+ for(let i=0;i<9;i++){let x=150+i*105,y=420+(i%3)*-28;ctx.strokeStyle='#3d3449';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-36);ctx.stroke();ctx.fillStyle='#f9d991';ctx.fillRect(x-5,y-43,10,12);ctx.fillStyle='#f9d99122';ctx.beginPath();ctx.arc(x,y-37,22,0,Math.PI*2);ctx.fill()}
+ // star
+ if(!star.taken){let pulse=1+Math.sin(Date.now()/240)*.12;ctx.fillStyle='#f8d77b22';ctx.beginPath();ctx.arc(star.x,star.y,45*pulse,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffe9a4';ctx.font='38px Georgia';ctx.textAlign='center';ctx.fillText('✦',star.x,star.y+13)}
+ // gate
+ ctx.strokeStyle=opened?'#f7d88a':'#786d91';ctx.lineWidth=12;ctx.beginPath();ctx.arc(gate.x,gate.y,43,Math.PI,0);ctx.lineTo(gate.x+43,gate.y+65);ctx.moveTo(gate.x-43,gate.y);ctx.lineTo(gate.x-43,gate.y+65);ctx.stroke();ctx.fillStyle=opened?'#f7d88a':'#b8a9d0';ctx.font='13px Georgia';ctx.textAlign='center';ctx.fillText(opened?'WORLD 02 OPEN':'WORLD 02 · LOCKED',gate.x,gate.y+88);
+ // player shadow and placeholder storybook character
+ ctx.fillStyle='#11132266';ctx.beginPath();ctx.ellipse(player.x,player.y+20,19,7,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#e5b58f';ctx.beginPath();ctx.arc(player.x,player.y-15,12,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#34263a';ctx.beginPath();ctx.arc(player.x,player.y-19,13,Math.PI,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#eee0d5';ctx.beginPath();ctx.roundRect(player.x-11,player.y-3,22,30,7);ctx.fill();
+ ctx.fillStyle='#72516a';ctx.fillRect(player.x-12,player.y+20,10,10);ctx.fillRect(player.x+3,player.y+20,10,10);
+ ctx.fillStyle='#fff';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Sama',player.x,player.y-37);
+ ctx.restore();
+ // proximity
+ let ds=Math.hypot(player.x-star.x,player.y-star.y),dg=Math.hypot(player.x-gate.x,player.y-gate.y);
+ near=(!star.taken&&ds<85)?'star':(dg<100?'gate':null);
+ hint.textContent=near==='star'?'Press INTERACT to collect the star':near==='gate'?(opened?'The next world is ready':'A sealed gateway · Find the star first'):'Explore the island · Find the glowing star';
+ requestAnimationFrame(draw)
+}
+let last=performance.now();
+function update(t){let dt=Math.min(.04,(t-last)/1000);last=t;
+ if(started&&!dialogueOpen){let x=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0)+stick.x;let y=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0)+stick.y;let len=Math.hypot(x,y);if(len>1){x/=len;y/=len}player.x=Math.max(55,Math.min(world.w-55,player.x+x*player.speed*dt));player.y=Math.max(235,Math.min(world.h-90,player.y+y*player.speed*dt));if(x)player.face=Math.sign(x)}
+ requestAnimationFrame(update)}
+function say(title,text){speaker.textContent=title;line.textContent=text;dialogue.style.display='block';dialogueOpen=true}
+function interact(){if(!started||dialogueOpen)return;if(near==='star'){star.taken=true;document.getElementById('stars').textContent='✦ 1 / 1 stars';say('A little star','You found the first light of this universe. Every star holds a memory, and this one is only the beginning.');}else if(near==='gate'){if(star.taken){opened=true;say('The gateway','The first world is waking up. Soon, this path will lead to the places and memories that make your story yours.');hint.textContent='WORLD 02 UNLOCKED';}else say('A sealed gateway','The gateway needs a little light. Somewhere nearby, a star is waiting to be found.');}else say('The island','The village is quiet tonight. Follow the lantern path and see what the universe has left for you.')}
+document.getElementById('interact').addEventListener('click',interact);
+document.getElementById('close').addEventListener('click',()=>{dialogue.style.display='none';dialogueOpen=false});
+document.getElementById('start').addEventListener('click',()=>{started=true;document.getElementById('intro').style.display='none';say('A little star','Welcome, Sama. A new universe is waiting. Explore the island and find the glowing star.');});
+addEventListener('keydown',e=>{keys[e.key]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();if(e.key==='e'||e.key===' '){interact()}});
+addEventListener('keyup',e=>keys[e.key]=false);
+function joyMove(e){let r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=38,len=Math.hypot(dx,dy);if(len>max){dx=dx/len*max;dy=dy/len*max}stick.x=dx/max;stick.y=dy/max;knob.style.transform=`translate(${dx}px,${dy}px)`}
+joy.addEventListener('pointerdown',e=>{joyOn=true;joy.setPointerCapture(e.pointerId);joyMove(e)});
+joy.addEventListener('pointermove',e=>{if(joyOn)joyMove(e)});
+function joyEnd(){joyOn=false;stick={x:0,y:0};knob.style.transform='translate(0,0)'}
+joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
+requestAnimationFrame(draw);requestAnimationFrame(update);
+})();
+</script>
+</body></html>
