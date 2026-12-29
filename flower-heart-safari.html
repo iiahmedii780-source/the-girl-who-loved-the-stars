@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#05070d">
+<title>The Heart — A Little Fairy Tale</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05070d}
+  body{font-family:Georgia,"Times New Roman",serif;color:#dce4ff}
+  canvas{display:block;width:100%;height:100%;touch-action:manipulation}
+  .caption{position:fixed;left:0;right:0;bottom:max(22px,env(safe-area-inset-bottom));text-align:center;
+    pointer-events:none;padding:0 20px;text-shadow:0 2px 18px #000;opacity:.82}
+  .caption strong{display:block;font-weight:400;letter-spacing:.22em;text-transform:uppercase;font-size:clamp(11px,2.7vw,14px);color:#c5caff}
+  .caption span{display:block;margin-top:8px;font-style:italic;font-size:clamp(12px,3vw,16px);color:#aab8e9}
+  .hint{position:fixed;top:max(14px,env(safe-area-inset-top));left:0;right:0;text-align:center;
+    color:#7785b2;font:10px/1.4 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;opacity:.55;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="An animated heart made of flowers, with a blue flower growing inside"></canvas>
+<div class="hint">touch anywhere to send the heart a little pulse</div>
+<div class="caption"><strong>the heart</strong><span>one blue flower, growing in the dark</span></div>
+<script>
+(() => {
+  const canvas=document.getElementById('scene'), ctx=canvas.getContext('2d',{alpha:false});
+  let W=0,H=0,D=1, flowers=[], stars=[], start=performance.now(), extraPulse=0;
+  const TAU=Math.PI*2;
+  const rand=(a,b)=>a+Math.random()*(b-a);
+  function heart(t){
+    // Classic heart outline, normalized to a compact upright silhouette.
+    const x=16*Math.pow(Math.sin(t),3)/18;
+    const y=-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))/18;
+    return {x,y};
+  }
+  function resize(){
+    D=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
+    canvas.width=Math.round(W*D); canvas.height=Math.round(H*D);
+    ctx.setTransform(D,0,0,D,0,0);
+    makeFlowers(); makeStars();
+  }
+  function makeFlowers(){
+    flowers=[];
+    const count=Math.max(360,Math.min(1050,Math.floor(W*H/850)));
+    // Fill the heart with gently jittered points, weighted toward the outline.
+    for(let i=0;i<count;i++){
+      let x,y,tries=0;
+      do{
+        x=rand(-.91,.91); y=rand(-.88,.84); tries++;
+      }while(tries<80 && !insideHeart(x,y));
+      if(!insideHeart(x,y)) continue;
+      const edge=Math.min(distanceToEdge(x,y),1);
+      flowers.push({x,y,size:rand(.8,2.2)*(0.65+edge*.7),rot:rand(0,TAU),
+        hue:rand(-9,12),phase:rand(0,TAU),depth:rand(.5,1)});
+    }
+  }
+  function insideHeart(x,y){
+    // Implicit heart curve; slightly rounded to give the cluster a fuller shape.
+    const a=x*x+y*y-0.72;
+    return a*a*a-x*x*y*y*y<=0.015;
+  }
+  function distanceToEdge(x,y){return Math.max(.12,1-Math.sqrt(x*x+y*y)/1.2)}
+  function makeStars(){
+    stars=Array.from({length:Math.floor(W*H/6500)},()=>({x:rand(0,W),y:rand(0,H),r:rand(.3,1.3),p:rand(0,TAU)}));
+  }
+  function petal(x,y,len,w,angle,color,alpha=1){
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.globalAlpha=alpha;
+    const g=ctx.createLinearGradient(0,0,0,-len);
+    g.addColorStop(0,color);g.addColorStop(.58,'#f8d7e5');g.addColorStop(1,'#fff0f4');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(0,0);
+    ctx.bezierCurveTo(-w*.8,-len*.25,-w*.45,-len*.82,0,-len);
+    ctx.bezierCurveTo(w*.45,-len*.82,w*.8,-len*.25,0,0);ctx.fill();
+    ctx.restore();
+  }
+  function lily(x,y,s,rot,tint=0,glow=0){
+    ctx.save();ctx.translate(x,y);ctx.rotate(rot);
+    const petalColor=tint?'#5e8cff':'#d65b83';
+    if(glow){ctx.shadowColor=tint?'#3e82ff':'#ff477c';ctx.shadowBlur=glow;}
+    for(let j=0;j<6;j++){
+      const a=j*TAU/6;
+      petal(0,0,s*randStatic(j,.86,1.13),s*.25,a,petalColor,.88);
+    }
+    ctx.shadowBlur=0;ctx.fillStyle=tint?'#d8ecff':'#ffd6a0';
+    ctx.beginPath();ctx.arc(0,0,s*.105,0,TAU);ctx.fill();
+    ctx.strokeStyle=tint?'#8fc5ff':'#f6b46f';ctx.lineWidth=Math.max(.35,s*.035);
+    for(let j=0;j<5;j++){const a=j*TAU/5;ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(Math.cos(a)*s*.45,Math.sin(a)*s*.45,Math.cos(a)*s*.62,Math.sin(a)*s*.62);ctx.stroke();}
+    ctx.restore();
+  }
+  function randStatic(i,a,b){return a+(Math.sin(i*17.13+4.7)*.5+.5)*(b-a)}
+  function pulse(t){const beat=(t%1);return Math.pow(Math.max(0,Math.sin(beat*TAU)),8)}
+  function draw(now){
+    const t=(now-start)/1000, beat=pulse(t+extraPulse), scale=1+beat*.035;
+    ctx.fillStyle='#05070d';ctx.fillRect(0,0,W,H);
+    // distant dust
+    for(const s of stars){const a=.18+.25*(.5+.5*Math.sin(t*.7+s.p));ctx.fillStyle=`rgba(157,181,255,${a})`;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();}
+    const unit=Math.min(W*.39,H*.34), cx=W/2, cy=H*.47;
+    ctx.save();ctx.translate(cx,cy);ctx.scale(unit*scale,unit*scale);
+    // faint aura behind the flower-heart
+    const aura=ctx.createRadialGradient(0,0,.05,0,0,1.25);
+    aura.addColorStop(0,'rgba(118,34,91,.18)');aura.addColorStop(.6,'rgba(39,44,106,.10)');aura.addColorStop(1,'rgba(5,7,13,0)');
+    ctx.fillStyle=aura;ctx.beginPath();ctx.arc(0,0,1.25,0,TAU);ctx.fill();
+    // Fine stems and veins, drawn before the blossoms.
+    ctx.lineWidth=.0022;ctx.strokeStyle='rgba(102,145,112,.27)';
+    for(let i=0;i<flowers.length;i+=3){const f=flowers[i];ctx.beginPath();ctx.moveTo(f.x,f.y);ctx.quadraticCurveTo(f.x*.88,f.y*.86,f.x*.96,f.y+.045);ctx.stroke();}
+    for(const f of flowers){
+      const x=f.x,y=f.y;
+      const s=.010*f.size*(.8+.2*Math.sin(t*2+f.phase));
+      const c= f.hue>0 ? '#df7192':'#c94d7a';
+      ctx.save();ctx.translate(x,y);ctx.rotate(f.rot+Math.sin(t*.4+f.phase)*.025);
+      for(let j=0;j<6;j++)petal(0,0,s*randStatic(j,.85,1.18),s*.24,j*TAU/6,c,.78);
+      ctx.fillStyle='#f7c18d';ctx.beginPath();ctx.arc(0,0,s*.11,0,TAU);ctx.fill();ctx.restore();
+    }
+    // A small luminous blue flower growing from the centre of the heart.
+    const blueScale=1+Math.sin(t*1.1)*.045;
+    ctx.save();ctx.translate(.02,.04);ctx.scale(blueScale,blueScale);
+    const halo=ctx.createRadialGradient(0,0,.015,0,0,.34);
+    halo.addColorStop(0,'rgba(70,142,255,.25)');halo.addColorStop(1,'rgba(37,76,180,0)');
+    ctx.fillStyle=halo;ctx.beginPath();ctx.arc(0,0,.34,0,TAU);ctx.fill();
+    lily(0,0,.16,t*.08,1,18);
+    ctx.restore();
+    // tiny glowing pollen
+    for(let i=0;i<34;i++){const a=i*2.399+t*.12,r=.19+(i%7)*.018;ctx.fillStyle=`rgba(140,190,255,${.25+.35*Math.sin(t+i)})`;ctx.beginPath();ctx.arc(.02+Math.cos(a)*r,.04+Math.sin(a)*r,.0025,0,TAU);ctx.fill();}
+    ctx.restore();
+    requestAnimationFrame(draw);
+  }
+  canvas.addEventListener('pointerdown',()=>{extraPulse=1.5;});
+  addEventListener('resize',resize,{passive:true});
+  resize();requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
